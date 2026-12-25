@@ -137,108 +137,89 @@ module DE2_115 (
 	output [16:0] HSMC_TX_D_P,
 	inout [6:0] EX_IO
 );
-logic [5:0] play_time, recd_time;
-logic key0down, key1down, key2down, key3down;
+logic key0down, key1down, key2down;
 logic CLK_12M, CLK_100K;
-logic CLK_PIX; // 25.2MHz for display
-logic [4:0] state_m, state_count;
+logic CLK_PIX; // 40 MHz for 800x600 at 60 Hz
 
 assign AUD_XCK = CLK_12M;
 assign VGA_CLK = CLK_PIX;
 
-Altpll pll0( // generate with qsys, please follow lab2 tutorials
+Altpll pll0(
 	.clk_clk(CLOCK_50),
-	.reset_reset_n(key3down),
+	.reset_reset_n(1'b1),
 	.altpll_0_c0_clk(CLK_12M),
 	.altpll_0_c1_clk(CLK_100K),
 	.altpll_0_c2_clk(CLK_PIX)
 );
 
-// you can decide key down settings on your own, below is just an example
 Debounce deb0(
-	.i_in(KEY[0]), // Record/Pause
+	.i_in(KEY[0]), // start the game
 	.i_rst_n(KEY[3]),
 	.i_clk(CLK_12M),
 	.o_neg(key0down) 
 );
 
 Debounce deb1(
-	.i_in(KEY[1]), // Play/Pause
+	.i_in(KEY[1]),
 	.i_rst_n(KEY[3]),
 	.i_clk(CLK_12M),
 	.o_neg(key1down) 
 );
 
 Debounce deb2(
-	.i_in(KEY[2]), // Stop
+	.i_in(KEY[2]),
 	.i_rst_n(KEY[3]),
 	.i_clk(CLK_12M),
 	.o_neg(key2down) 
 );
 
-logic [4:0] hex_0;
+logic [4:0] block;
 logic [2:0] keys;
 assign keys = {key2down, key1down, key0down};
-logic [4:0] o_state , data_count;
+logic [4:0] o_state;
 logic [7:0] o_avg_vol;
 logic run , i2c_finish , jump;
-logic [4:0] jump_height;
-logic [15:0] run_speed , data_monitor;
+logic [15:0] jump_height;
+logic [15:0] run_speed;
 TopControl u_TopControl(
-    .i_rst_n             ( KEY[3]            ),
-    .i_clk               ( CLK_12M               ),
-    .i_clk_100k          ( CLK_100K         ),
-    .o_I2C_SCLK          ( I2C_SCLK          ),
-    .io_I2C_SDAT   		 ( I2C_SDAT   ),
-    .i_AUD_ADCDAT        ( AUD_ADCDAT        ),
-    .i_AUD_ADCLRCK 		 ( AUD_ADCLRCK ),
-    .i_AUD_BCLK    		 ( AUD_BCLK    ),
-    .i_AUD_DACLRCK 		 ( AUD_DACLRCK ),
-    .o_state             ( o_state             ),
-    .o_avg_vol           ( o_avg_vol           ),
-    .o_jump              (        ),
-    .o_jump_height       (       ),
-    .o_run               (    run   ),
-    .o_run_speed         (    run_speed    ),
-	 .i2c_finish          (i2c_finish)
-   
-);
-FFTTop u_FFTTop(
-    .i_rst_n             ( KEY[3]             ),
-    .i_clk               ( CLK_12M               ),
-	 .i_clk_100k          ( CLK_100K ),
-    .i_key_1             ( key1down            ),
-    .i2c_finish          ( i2c_finish          ),
-    .i_AUD_ADCDAT        ( AUD_ADCDAT        ),
-    .i_AUD_ADCLRCK 		 ( AUD_ADCLRCK ),
-    .i_AUD_BCLK    		 ( AUD_BCLK    ),
-	 .o_state             ( data_count ),
-    .o_data_monitor      ( data_monitor      ),
-    .Jump                ( jump                ),
-    .JumpHeight          ( jump_height          )
+    .i_rst_n       ( KEY[3]      ),
+    .i_clk         ( CLK_12M     ),
+    .i_clk_100k    ( CLK_100K    ),
+    .o_I2C_SCLK    ( I2C_SCLK    ),
+    .io_I2C_SDAT   ( I2C_SDAT    ),
+    .i_AUD_ADCDAT  ( AUD_ADCDAT  ),
+    .i_AUD_ADCLRCK ( AUD_ADCLRCK ),
+    .i_AUD_BCLK    ( AUD_BCLK    ),
+    .i_AUD_DACLRCK ( AUD_DACLRCK ),
+    .o_state       ( o_state     ),
+    .o_avg_vol     ( o_avg_vol   ),
+    .o_jump        ( jump        ),
+    .o_jump_height ( jump_height ),
+    .o_run         ( run         ),
+    .o_run_speed   ( run_speed   ),
+    .i2c_finish    ( i2c_finish  )
 );
 
-top top0(
-	.i_clk_pix(CLK_PIX),
-    .i_rst_n(KEY[3]),
-	.i_key(keys),
-	.i_sw(SW),
-	.i_jump(jump),
-    .i_jump_height(jump_height), // sync wuth jump
-    .i_run(run),
-    .i_run_speed(run_speed),
-	.HEX_0(hex_0),
-    .vga_hsync(VGA_HS),    	// horizontal sync
-    .vga_vsync(VGA_VS),    	// vertical sync
-	.vga_blank_n(VGA_BLANK_N),
-	.vga_sync_n(VGA_SYNC_N),
-    .vga_r(VGA_R),  		// 4-bit VGA red
-    .vga_g(VGA_G),  		// 4-bit VGA green
-    .vga_b(VGA_B),   		// 4-bit VGA blue
+TopStage u_TopStage(
+    .i_clk_pix     ( CLK_PIX     ),
+    .i_rst_n       ( KEY[3]      ),
+    .i_key         ( keys        ),
+    .i_sw          ( SW          ),
+    .i_jump        ( jump        ),
+    .i_jump_height ( jump_height ),
+    .i_run         ( run         ),
+    .i_run_speed   ( run_speed   ),
+    .o_block       ( block       ),
+    .vga_hsync     ( VGA_HS      ),
+    .vga_vsync     ( VGA_VS      ),
+    .vga_blank_n   ( VGA_BLANK_N ),
+    .vga_sync_n    ( VGA_SYNC_N  ),
+    .vga_r         ( VGA_R       ),
+    .vga_g         ( VGA_G       ),
+    .vga_b         ( VGA_B       )
 );
 
-logic [4:0] zeros;
-assign zeros = {5'd0};
+// HEX3-HEX0: volume, HEX5-HEX4: state of the audio control, HEX7-HEX6: map block
 SevenHexDecoder seven_dec0(
 	.i_hex(o_avg_vol[4:0]),
 	.o_seven_ten(HEX1),
@@ -246,31 +227,21 @@ SevenHexDecoder seven_dec0(
 );
 
 SevenHexDecoder seven_dec1(
-	.i_hex(o_avg_vol[7:5]),
+	.i_hex({2'b0, o_avg_vol[7:5]}),
 	.o_seven_ten(HEX3),
  	.o_seven_one(HEX2)
 );
 
 SevenHexDecoder seven_dec2(
-	.i_hex(data_count),
+	.i_hex(o_state),
 	.o_seven_ten(HEX5),
  	.o_seven_one(HEX4)
 );
 
 SevenHexDecoder seven_dec3(
-	.i_hex(data_monitor[4:0]),
+	.i_hex(block),
 	.o_seven_ten(HEX7),
  	.o_seven_one(HEX6)
 );
-
-// comment those are use for display
-//assign HEX0 = '1;
-//assign HEX1 = '1;
-//assign HEX2 = '1;
-//assign HEX3 = '1;
-//assign HEX4 = '1;
-//assign HEX5 = '1;
-//assign HEX6 = '1;
-//assign HEX7 = '1;
 
 endmodule

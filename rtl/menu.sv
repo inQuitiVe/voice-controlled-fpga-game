@@ -23,12 +23,12 @@ module menu #(
         input                       i_main_ready,
         input                       i_return_menu,
         
-        output                      o_main_start,
-        output                      o_drawing,
-        output                      o_processing,
-        output [7:0]                o_red,
-        output [7:0]                o_blue,
-        output [7:0]                o_green
+        output logic                      o_main_start,
+        output logic                      o_drawing,
+        output logic                      o_processing,
+        output logic [7:0]                o_red,
+        output logic [7:0]                o_blue,
+        output logic [7:0]                o_green
     );
     
     localparam POS_DIGIT = 4*4;
@@ -73,7 +73,7 @@ module menu #(
         .o_spry    (),
         .o_trans   ( main_chara_trans   ),
         .o_drawing ( main_chara_drawing ),
-        .o_color   ( main_chara_color   ),
+        .o_color   ( main_chara_color   )
     );
     //menu control =====================================================
     enum {

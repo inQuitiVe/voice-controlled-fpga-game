@@ -9,9 +9,9 @@ module menu_sprite #(
     parameter SPR_FILE     = "main_character.mem",
     parameter SPR_PALETTE  = "main_character_palette.mem",
 
-    parameter POS_DIGIT    = 4 * 4;
+    parameter POS_DIGIT    = 4 * 4,
 
-    parameter CORDW        = 16;
+    parameter CORDW        = 16,
 
     parameter H_RES        = 800,
     parameter V_RES        = 600
@@ -31,10 +31,10 @@ module menu_sprite #(
         input                       i_run,
         input  [15:0]               i_run_speed,
 
-        output signed [CORDW-1:0] o_spry,
-        output o_trans,
-        output o_drawing,
-        output [23:0] o_color
+        output logic signed [CORDW-1:0] o_spry,
+        output logic o_trans,
+        output logic o_drawing,
+        output logic [23:0] o_color
     );
     
     localparam SPR_PIXELS = SPR_WIDTH * SPR_HEIGHT;

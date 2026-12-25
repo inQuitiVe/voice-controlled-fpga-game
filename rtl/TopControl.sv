@@ -42,8 +42,12 @@ module TopControl (
 								 (avg_volumn_r >= 8'd45) ? 16'd3 : 16'd2;
 	assign i2c_finish = i2c_finished;
 
-	//assign o_jump = 1'b0;
-	//assign i_run  = 1'b0;
+	// 2026: the rule for jumping was not in the files of 2022. A loud sound
+	// makes the character jump, a louder one makes it jump higher.
+	assign o_jump = (avg_volumn_r >= 8'd70) ? 1'b1 : 1'b0;
+	assign o_jump_height = (avg_volumn_r >= 8'd90) ? 16'd26 :
+								  (avg_volumn_r >= 8'd80) ? 16'd23 : 16'd20;
+
     I2cInitializer init0(
 	.i_rst_n(i_rst_n),
 	.i_clk(i_clk_100k),

@@ -1,8 +1,8 @@
 module main_game #(
-        parameter STG_FILE     = "stg.mem",
+        parameter STG_FILE     = "stage.mem",
 
         parameter BLK_BITS     = 4 * 13,
-        parameter STG_DEPTH    = 8,
+        parameter STG_DEPTH    = 17,
         parameter POS_DIGIT    = 4 * 4,
         parameter BUFFER_LEN   = 10,
 
@@ -33,15 +33,15 @@ module main_game #(
         input  [15:0]               i_run_speed,
         input                       i_menu_processing,
         
-        output                      o_ready,
-        output                      o_processing,
-        output                      o_clear,
-        output                      o_fail,
-        output [4:0]                o_check_addr,
-        output                      o_drawing,
-        output [7:0]                o_red,
-        output [7:0]                o_blue,
-        output [7:0]                o_green
+        output logic                      o_ready,
+        output logic                      o_processing,
+        output logic                      o_clear,
+        output logic                      o_fail,
+        output logic [4:0]                o_check_addr,
+        output logic                      o_drawing,
+        output logic [7:0]                o_red,
+        output logic [7:0]                o_blue,
+        output logic [7:0]                o_green
     );
 
     localparam STG_ADDRW  = $clog2(STG_DEPTH);
@@ -87,6 +87,7 @@ module main_game #(
     assign ready_rst = ready && i_rst_n && !i_menu_processing;
 
     logic load_fin, load_more;
+    logic map_end;  // 2026: the last block is loaded. Without it the map started again.
     block buffer [BUFFER_LEN-1:0];
     logic [BUFFER_LEN-1:0] pix_in_blk;
     logic [$clog2(BUFFER_LEN)-1:0] blk_now;
@@ -102,7 +103,8 @@ module main_game #(
             LOADING_stage: begin
                 buffer[BUFFER_LEN-1:1] <= buffer[BUFFER_LEN-2:0];
                 buffer[0] <= '{1'b1, stg_rom_data[BLK_BITS-1:BLK_BITS-POS_DIGIT], stg_rom_data[BLK_BITS-1-POS_DIGIT:BLK_BITS-2*POS_DIGIT], stg_rom_data[BLK_BITS-1-2*POS_DIGIT:BLK_BITS-3*POS_DIGIT], stg_rom_data[BLK_BITS-3*POS_DIGIT-1:0]};
-                stg_addr <= (stg_addr == STG_DEPTH-1) ? 0 : stg_addr + 1;
+                stg_addr <= stg_addr + 1;
+                map_end  <= (stg_addr == STG_DEPTH-1);
                 blk_now <= blk_now + 1;
             end
             PLAY_stage: begin
@@ -115,7 +117,8 @@ module main_game #(
                 if (load_more) begin
                     buffer[BUFFER_LEN-1:1] <= buffer[BUFFER_LEN-2:0];
                     buffer[0] <= '{1'b1, stg_rom_data[BLK_BITS-1:BLK_BITS-POS_DIGIT], stg_rom_data[BLK_BITS-1-POS_DIGIT:BLK_BITS-2*POS_DIGIT], stg_rom_data[BLK_BITS-1-2*POS_DIGIT:BLK_BITS-3*POS_DIGIT], stg_rom_data[BLK_BITS-3*POS_DIGIT-1:0]};
-                    stg_addr <= (stg_addr == STG_DEPTH-1) ? 0 : stg_addr + 1;
+                    stg_addr <= stg_addr + 1;
+                    map_end  <= (stg_addr == STG_DEPTH-1);
                     blk_now <= blk_now + 1;
                 end
             end
@@ -125,6 +128,7 @@ module main_game #(
             state_stage <= IDLE_stage;
             o_ready     <= 0;
             stg_addr    <= 0;
+            map_end     <= 0;
             blk_now     <= 0;
             blk_on      <= 0;
             buffer      <= '{BUFFER_LEN{'{'b0, 'b0, 'b0, 'b0, 'b0}}};
@@ -138,7 +142,7 @@ module main_game #(
         pix_y       = i_sy;
 
         load_fin = (buffer[0].valid && (buffer[0].left > H_RES));
-        load_more = (buffer[0].left <= map_x + H_RES);
+        load_more = !map_end && (buffer[0].left <= map_x + H_RES);
         for (int i = 0; i < BUFFER_LEN; i++) begin
             pix_in_blk[i] = ((buffer[i].valid) && 
                              (pix_x <= buffer[i].right) && // pix <= R
@@ -208,7 +212,7 @@ module main_game #(
 
         .o_trans   ( main_chara_trans   ),
         .o_drawing ( main_chara_drawing ),
-        .o_color   ( main_chara_color   ),
+        .o_color   ( main_chara_color   )
     );
 
     sprite_position#(
@@ -268,7 +272,7 @@ module main_game #(
 
         {o_red, o_blue, o_green} =  (main_chara_drawing && !main_chara_trans) ? main_chara_color :
                                     (stg_drawing) ? stg_color :
-                                    24'hFFFF00;
+                                    24'h00FFFF;
 
         o_check_addr[STG_ADDRW-1:0] = blk_now;
     end
