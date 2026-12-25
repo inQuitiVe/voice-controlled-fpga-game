@@ -63,7 +63,44 @@ The character stays at 150 pixels from the left edge and the map moves.
 
 ## Changes to the files of 2022
 
-Besides the repairs in the README: the background is cyan as in the photo of 2022 (the file gave magenta), the map has 17 blocks instead of the 8 in the parameter list, the seven-segment displays show the loudness and the state, and the PLL is no longer reset by a signal that nothing drives.
+The background is cyan as in the photo of 2022 (the file gave magenta), the map has 17 blocks instead of the 8 in the parameter list, the seven-segment displays show the loudness and the state, and the PLL is no longer reset by a signal that nothing drives.
+
+These parts were not in the repository and were written again:
+
+| Missing part | How it was rebuilt |
+|---|---|
+| Map | Copied from the report, which prints all 17 blocks |
+| `TopStage` (menu, game and display together) | Written from the block diagram in the report |
+| Jump control | The top-level file in the repository took the jump from a pitch module, `FFTTop`, which is lost. In the block diagram of the report it comes from `TopControl`, which measures loudness, so we connected that. Its thresholds are not recorded, and 70, 80 and 90 are our choice of 2026 |
+| Clock generator | Written for the PLL of the Cyclone IV. Not compiled with Quartus |
+
+These errors were repaired:
+
+| Error | Effect |
+|---|---|
+| A jump could start with the counters of the previous one | When the jump signal is held, as in a long shout, the character fell through the floor |
+| After its last block, the map was loaded again from the start | With the map in the report, the floor disappeared before the goal |
+| The sprite started one clock before its data arrived | Black pixels to the left of the character |
+| The lowest sample value, -32768, counted as silence | A shout that overdrives the microphone could measure too quiet for a jump |
+| Wrong constants in the FFT | The wrong frequency, see below |
+| Overflow in the FFT, not repaired because the new FFT replaces it | Wrong results for all but quiet sounds |
+
+### The FFT of 2022
+
+The first idea was to jump when the voice is high. The report says that this signal was not stable enough to control the character. In 2026 we simulated the 512-point FFT from the repository and found two errors that the report does not mention.
+
+| Tone (amplitude 60) | Strongest frequency, FFT of 2022 | After the repair |
+|---|---|---|
+| 200 Hz | 438 Hz | 188 Hz |
+| 440 Hz | 688 Hz | 438 Hz |
+| 1,000 Hz | 1,000 Hz | 1,000 Hz |
+| 3,000 Hz | 7,000 Hz | 3,000 Hz |
+| 6,000 Hz | 6,000 Hz | 6,000 Hz |
+
+- *Wrong factors.* Between the first and the last stage, the FFT multiplied by the wrong constants, so three of the five test tones showed up at a wrong frequency. After the repair every tone is found as closely as the 62.5 Hz spacing of the FFT allows.
+- *Overflow.* The FFT adds up 512 samples in 16-bit numbers and overflows at an amplitude of about 128. The sample range goes up to 32,767.
+
+It is also too large for the chip. It works on all points at once, which takes 9,216 multiplications in parallel, and the chip has 266 multipliers. The build of 2022 uses loudness instead, which needs no multiplier.
 
 ## Simulation
 

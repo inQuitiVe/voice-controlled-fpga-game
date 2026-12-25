@@ -1,5 +1,5 @@
 // Compares the FFT of 2022 with an exact transform for pure tones. The FFT is
-// not part of the game, see "Design exploration" in the README.
+// not part of the game, see "The FFT of 2022" in docs/design.md.
 #include <cmath>
 #include <complex>
 #include <cstdio>
