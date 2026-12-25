@@ -1,0 +1,9 @@
+build/
+obj_dir/
+__pycache__/
+.DS_Store
+# Quartus
+db/
+incremental_db/
+output_files/
+*.qws

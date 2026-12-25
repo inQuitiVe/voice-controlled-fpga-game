@@ -1,7 +1,7 @@
 module fft1024#(
-      parameter                       FFT  = 1024,
+      parameter                       FFT  = 512,
       parameter                       HFFT = FFT/2,
-      parameter                       LGFFT = 10,        // lg(FFT)
+      parameter                       LGFFT = 9,         // lg(FFT), the tables are for 512 points
       parameter                       PREC  = 36
       ) (
        input                    clk,
@@ -43,6 +43,8 @@ module fft1024#(
    assign en_connect[0] = '{HFFT{en}};
    assign xm_imag[0] = '{FFT{'b0}};
 
+   // 2026: the factor index is scaled by the stage. Without the shift, only the
+   // first and the last stage used the right factors.
    //butter instantiaiton
    //integer              index[11:0] ;
    genvar               m, k;
@@ -69,8 +71,8 @@ module fft1024#(
                                           (k[2*LGFFT-1:m] << (m+1)) + k[m:0]+ (1<<m):
                                           (k[2*LGFFT-1:m] << (m+1)) + k[m:0] ]),
 
-               .factor_real (factor_real[k[m:0]<(1<<m)? k[m:0] : k[m:0]-(1<<m) ]),
-					.factor_imag (factor_imag[k[m:0]<(1<<m)? k[m:0] : k[m:0]-(1<<m) ]),
+               .factor_real (factor_real[(k & ((1<<m)-1)) << (LGFFT-1-m)]),
+					.factor_imag (factor_imag[(k & ((1<<m)-1)) << (LGFFT-1-m)]),
 
                //output data
                .valid       (en_connect[m+1][k]                ),

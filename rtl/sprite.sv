@@ -15,10 +15,10 @@ module sprite #(
     input  [4:0] i_scale_x,       // sprite width scale-factor
     input  [4:0] i_scale_y,       // sprite height scale-factor
     
-    output [ADDRW-1:0] o_pos,          // sprite pixel position
-    output [COLR_BITS-1:0] o_pix,      // pixel colour to draw
-    output o_drawing,                  // sprite is drawing
-    output o_done                      // sprite drawing is complete
+    output logic [ADDRW-1:0] o_pos,          // sprite pixel position
+    output logic [COLR_BITS-1:0] o_pix,      // pixel colour to draw
+    output logic o_drawing,                  // sprite is drawing
+    output logic o_done                      // sprite drawing is complete
     );
 
     // position within sprite
@@ -86,14 +86,18 @@ module sprite #(
     end
 
     // output current pixel colour when drawing
-    always_comb o_pix = (state == DRAW) ? i_data_in : 0;
+    // 2026: one clock later, when the memory has answered. The left column was
+    // drawn one pixel too early before.
+    logic drawing;
+    always_ff @(posedge i_clk) drawing <= (state == DRAW) && i_rst_n;
+    always_comb o_pix = drawing ? i_data_in : 0;
 
     // create status signals
     logic last_pixel, last_line;
     always_comb begin
         last_pixel = (ox == WIDTH-1  && cnt_x == i_scale_x-1);
         last_line  = (oy == HEIGHT-1 && cnt_y == i_scale_y-1);
-        o_drawing = (state == DRAW);
+        o_drawing = drawing;
     end
 
     // determine next state

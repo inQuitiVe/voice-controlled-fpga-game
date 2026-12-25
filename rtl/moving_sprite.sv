@@ -32,9 +32,9 @@ module moving_sprite #(
         input signed [CORDW-1:0] i_sprx,
         input signed [CORDW-1:0] i_spry,
 
-        output o_trans,
-        output o_drawing,
-        output [23:0] o_color
+        output logic o_trans,
+        output logic o_drawing,
+        output logic [23:0] o_color
     );
     
     localparam SPR_PIXELS = SPR_WIDTH * SPR_HEIGHT;

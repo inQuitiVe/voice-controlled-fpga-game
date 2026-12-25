@@ -22,7 +22,8 @@ logic [7:0]  volumn;
 logic [19:0] volumn_acc_r , volumn_acc_w;
 logic [11:0] counter_r    , counter_w;
 assign abs_data = (in_data[15]) ?  (~in_data + 1) : in_data;
-assign volumn = (abs_data[14]) ? 100 :
+// 2026: bit 15 added. It is set only for -32768, which counted as silence.
+assign volumn = (abs_data[15] || abs_data[14]) ? 100 :
                 (abs_data[13]) ? 90  :
                 (abs_data[12]) ? 80  :
                 (abs_data[11]) ? 70  :
@@ -72,16 +73,16 @@ end
 always_ff @(posedge i_clk or negedge i_rst_n) begin
 	// reset
 	if (!i_rst_n) begin
-        state_r      = state_w;
-        counter_r    = 12'd0;
-        volumn_acc_r = 20'd0;
-        valid_r      = 1'b0;
+        state_r      <= S_IDLE;
+        counter_r    <= 12'd0;
+        volumn_acc_r <= 20'd0;
+        valid_r      <= 1'b0;
 	end
 	else begin
-        state_r      = state_w;
-        counter_r    = counter_w;
-        volumn_acc_r = volumn_acc_w;
-        valid_r      = valid_w;
+        state_r      <= state_w;
+        counter_r    <= counter_w;
+        volumn_acc_r <= volumn_acc_w;
+        valid_r      <= valid_w;
 	end
 end
 
