@@ -29,8 +29,7 @@ for i in range(len(data) // size):
     picture.paste(Image.frombytes("RGB", (WIDTH, HEIGHT), data[i * size:(i + 1) * size]), (0, 0))
     draw = ImageDraw.Draw(picture)
 
-    def bar(x, width, name, share, color):
-        left = x + 58
+    def bar(x, left, width, name, share, color):
         draw.text((x, HEIGHT + 9), name, fill=(255, 255, 255), font=font)
         draw.rectangle((left, HEIGHT + 10, left + width, HEIGHT + 24), outline=(150, 150, 150))
         if share > 0:
@@ -39,11 +38,17 @@ for i in range(len(data) // size):
     action = "jump" if row["jump"] == "1" else "walk" if int(row["run_speed"]) else "stand"
     green, orange = (60, 180, 75), (240, 150, 30)
     if pitch_mode:
-        bar(8, 90, "loudness", volume / 100, green)
-        bar(172, 90, "pitch", float(row["pitch"]) / 800, orange if action == "jump" else green)
+        pitch = float(row["pitch"])
+        bar(8, 66, 62, "loudness", volume / 100, green)
+        bar(142, 176, 96, "pitch", pitch / 800, orange if action == "jump" else green)
+        mark = 176 + round(96 * 312.5 / 800)           # jumps start here
+        draw.line((mark, HEIGHT + 6, mark, HEIGHT + 28), fill=(255, 255, 255))
+        draw.text((280, HEIGHT + 9), f"{pitch:.0f} Hz", fill=(255, 255, 255), font=font)
     else:
-        bar(8, 200, "loudness", volume / 100, orange if action == "jump" else green)
-    draw.text((345, HEIGHT + 9), action, fill=(255, 255, 255), font=font)
+        bar(8, 66, 200, "loudness", volume / 100, orange if action == "jump" else green)
+        mark = 66 + round(200 * 0.7)
+        draw.line((mark, HEIGHT + 6, mark, HEIGHT + 28), fill=(255, 255, 255))
+    draw.text((350, HEIGHT + 9), action, fill=(255, 255, 255), font=font)
     frames.append(picture.quantize(palette=palette, dither=Image.Dither.NONE))
 frames[0].save(output, save_all=True, append_images=frames[1:], duration=50, loop=0, optimize=True)
 print(f"{output}: {len(frames)} pictures, {pathlib.Path(output).stat().st_size / 1e6:.1f} MB")
