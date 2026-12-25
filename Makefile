@@ -15,7 +15,7 @@ game: build/game/Vtb_game
 
 build/game/Vtb_game: sim/tb_game.sv sim/test_game.cpp $(GAME_RTL) $(HEADERS) sim/lint.vlt
 	@mkdir -p $(@D)
-	$(VERILATOR) $(FLAGS) --Mdir $(@D) --top-module tb_game $(filter-out %.vlt %.h,$^)
+	$(VERILATOR) $(FLAGS) --Mdir $(@D) --top-module tb_game $(abspath $(filter-out %.vlt %.h,$^))
 
 # From the microphone to the commands, without the screen
 SOUND := sim/tb_sound.sv sim/codec_model.sv $(addprefix rtl/,TopControl.sv I2cInitializer.sv AudRecorder.sv average2048.sv)
@@ -24,7 +24,7 @@ sound: build/sound/Vtb_sound
 
 build/sound/Vtb_sound: $(SOUND) sim/test_sound.cpp $(HEADERS) sim/lint.vlt
 	@mkdir -p $(@D)
-	$(VERILATOR) $(FLAGS) --Mdir $(@D) --top-module tb_sound $(filter-out %.vlt %.h,$^)
+	$(VERILATOR) $(FLAGS) --Mdir $(@D) --top-module tb_sound $(abspath $(filter-out %.vlt %.h,$^))
 
 # The whole design, from the microphone to the VGA pins
 SECONDS ?= 4
@@ -38,7 +38,7 @@ play: build/board/Vtb_board
 
 build/board/Vtb_board: $(BOARD) sim/play.cpp $(HEADERS) sim/lint.vlt
 	@mkdir -p $(@D)
-	$(VERILATOR) $(FLAGS) --Mdir $(@D) --top-module tb_board $(filter-out %.vlt %.h,$^)
+	$(VERILATOR) $(FLAGS) --Mdir $(@D) --top-module tb_board $(abspath $(filter-out %.vlt %.h,$^))
 
 # The FFT of 2022, which is not part of the game
 fft: build/fft/Vtb_fft
@@ -47,7 +47,7 @@ fft: build/fft/Vtb_fft
 build/fft/Vtb_fft: sim/tb_fft.sv rtl/fft/fft.sv rtl/fft/butterfly.v sim/test_fft.cpp
 	@mkdir -p $(@D)
 	$(VERILATOR) --cc --exe --build -j 2 -O1 --output-split 20000 -CFLAGS "-O0" -Wno-lint -Wno-style -Wno-fatal \
-		--Mdir $(@D) --top-module tb_fft $^
+		--Mdir $(@D) --top-module tb_fft $(abspath $^)
 
 test: game sound board fft
 
