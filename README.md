@@ -2,21 +2,25 @@
 
 [![CI](https://github.com/inQuitiVe/voice-controlled-fpga-game/actions/workflows/ci.yml/badge.svg)](https://github.com/inQuitiVe/voice-controlled-fpga-game/actions/workflows/ci.yml)
 
-![A complete run of the game, recorded from the simulated VGA output](docs/play.gif)
+| Pitch mode | Loudness mode |
+|---|---|
+| ![A complete run in the pitch mode](docs/play-pitch.gif) | ![A complete run in the loudness mode](docs/play-loudness.gif) |
 
-*A complete run, recorded from the VGA pins in simulation. The bar shows the loudness that the design measures. The player is a program that can only choose how loud to be.*
+*Two complete runs, recorded from the VGA pins in simulation. The bars show what the design measures. The player is a program that can only choose the sound.*
 
 **Why it is needed.** A game must listen to the player and draw the screen at the same time. At 800×600 and 60 Hz a new pixel is due every 25 ns. The usual frame buffer, a memory that holds the whole screen, takes 11.5 Mbit with 24-bit colors. That is almost three times the on-chip memory of our FPGA, and even with 8-bit colors it would fill 96% of it.
 
-**What we built.** A side-scrolling game in SystemVerilog for the DE2-115 board. Talk to walk, talk louder to walk faster, shout to jump. It has no processor and no frame buffer. The circuit computes each pixel at the moment the screen needs it.
+**What we built.** A side-scrolling game in SystemVerilog for the DE2-115 board, without a processor and without a frame buffer. The circuit computes each pixel at the moment the screen needs it. A switch selects one of two modes:
 
-| | 24-bit frame buffer | Our design, 2022 build |
+- **Loudness mode.** Talk louder to walk faster, shout to jump.
+- **Pitch mode.** Loudness sets the horizontal speed, and the pitch of the voice sets the vertical speed at the start of a jump. Jumps start at 312 Hz, above the pitch of normal speech, and get higher with the voice.
+
+| | Direct solution | This design |
 |---|---|---|
-| On-chip memory | 11,520,000 bits, does not fit on the chip | **24,624 bits** (0.6% of the chip) |
-| Logic elements | | **2,565** (2% of the chip) |
-| Multipliers | | **0** |
+| Memory for the screen | 11,520,000 bits for a 24-bit frame buffer, does not fit on the chip | **24,624 bits**, only the character (Quartus report, 2022) |
+| Multipliers for the pitch | 4,096 for a 256-point FFT that computes everything at once, the chip has 266 | **1**, used again for every step (2026) |
 
-These numbers are from the Quartus report of January 2022. Part of that source was lost, so the code here is a version repaired in 2026. It plays the complete game in simulation, from the microphone signal to the VGA pins, and has not been built with Quartus. [What we did](#what-we-did) lists the changes.
+The loudness mode ran on the board in January 2022. Part of that source was lost, so the code here is a version repaired in 2026, when we also added the pitch mode. Both modes play the complete game in simulation, from the microphone signal to the VGA pins. This version has not been built with Quartus. [What we did](#what-we-did) lists the changes.
 
 ## At a glance
 
@@ -24,7 +28,8 @@ These numbers are from the Quartus report of January 2022. Part of that source w
 |---|---|
 | Board | Terasic DE2-115, Cyclone IV E EP4CE115F29C7 |
 | Sound input | WM8731 audio codec, 32 kHz, 16 bits, set up over I2C |
-| Control | Average loudness of 2,048 samples, a new value every 64 ms |
+| Control | Loudness and pitch of 2,048 samples, new values every 64 ms |
+| Pitch | 256-point FFT, 94 to 1,969 Hz in steps of 15.6 Hz, ready 0.9 ms after the last sample |
 | Video output | VGA, 800×600 at 60 Hz, 40 MHz pixel clock |
 | Map | 17 blocks, 5,200 pixels from start to goal |
 | Verification | Complete game from microphone to VGA, 2,000 random games against a second implementation of the rules |
@@ -35,7 +40,8 @@ These numbers are from the Quartus report of January 2022. Part of that source w
 flowchart TB
     MIC["Microphone, WM8731 codec"] -->|"I2S samples"| REC
     subgraph TC["TopControl: sound to commands"]
-        REC["AudRecorder"] --> AVG["average2048<br/>loudness 0 to 100"] --> CMD["Thresholds<br/>walk, speed, jump, height"]
+        REC["AudRecorder"] --> AVG["average2048<br/>loudness 0 to 100"] --> CMD["Thresholds of the selected mode<br/>walk, speed, jump, height"]
+        REC --> PITCH["pitch<br/>FFT with one multiplier"] --> CMD
         I2C["I2cInitializer<br/>codec settings"]
     end
     I2C -->|"I2C"| MIC
@@ -59,6 +65,7 @@ The game was the final project of a digital circuit lab course and ran on the bo
 | Board build (2022) | Quartus build and test on the DE2-115 | [docs/report-2022.pdf](docs/report-2022.pdf) |
 | Rebuild (2026) | The missing parts, listed below | `rtl/TopStage.sv`, `rtl/Altpll.v`, `rtl/TopControl.sv`, `data/stage.mem` |
 | Debug (2026) | Five errors in the game and the FFT, see [Verification](#verification) | `rtl/` |
+| Pitch mode (2026) | FFT with one multiplier, pitch of a voice, mode switch | `rtl/pitch.sv`, `rtl/TopControl.sv` |
 | Verification (2026) | Codec model, second implementation of the rules, automatic player, CI | `sim/` |
 
 | Missing part | How it was rebuilt |
@@ -81,9 +88,24 @@ The game was the final project of a digital circuit lab course and ran on the bo
 | 6,000 Hz | 6,000 Hz | 6,000 Hz |
 
 - *Wrong factors.* Between the first and the last stage, the FFT multiplied by the wrong constants, so three of the five test tones showed up at a wrong frequency. After the repair every tone is found as closely as the 62.5 Hz spacing of the FFT allows.
-- *Overflow, not repaired.* The FFT adds up 512 samples in 16-bit numbers and overflows at an amplitude of about 128. The sample range goes up to 32,767.
+- *Overflow.* The FFT adds up 512 samples in 16-bit numbers and overflows at an amplitude of about 128. The sample range goes up to 32,767.
 
-The FFT is also too large for the chip. It works on all points at once, which takes 9,216 multiplications in parallel, and the chip has 266 multipliers. Loudness needs none, because the design reads it from the position of the highest 1 bit in a sample.
+It is also too large for the chip. It works on all points at once, which takes 9,216 multiplications in parallel, and the chip has 266 multipliers. The build in the report of 2022 uses loudness instead, which needs none, because the design reads it from the position of the highest 1 bit in a sample.
+
+**A new FFT for the pitch mode.** The sound changes slowly compared with the clock: 2,048 samples take 64 ms, or 768,000 clocks. So the new FFT does its multiplications one after the other.
+
+| | FFT of 2022 | FFT of the pitch mode |
+|---|---|---|
+| Points | 512 | 256 |
+| Multipliers | 9,216 | 1 |
+| Time for one result | 27 clocks | 11,000 clocks, 1.4% of the 64 ms |
+| Frequency step | 62.5 Hz | 15.6 Hz |
+| Loudest sound without overflow | about 128 | any |
+
+- *Finer steps with fewer points.* The pitch of a voice is below 1 kHz, so a low-pass filter first reduces eight samples to one. The filter needs only additions. It also stops higher sounds, which would otherwise appear at a wrong, lower pitch.
+- *No overflow.* Each of the eight FFT stages divides its result by two.
+- *Pitch, not the strongest tone.* A voice at 200 Hz also contains 400 Hz, 600 Hz and so on, and one of these can be the strongest. The design takes the lowest peak of the spectrum that has at least 1/64 of the power of the strongest one.
+- *Noise is ignored.* If no two neighboring frequencies have 1/4 of the total power, there is no pitch and no jump.
 
 **Where to keep the map.** To find the color of a pixel, the circuit compares its position with the edges of the blocks. Doing this for the whole map would take comparators for every block. The game keeps only 10 blocks in a buffer and loads the next one before it appears on the screen, so a longer map needs more ROM but no more comparators.
 
@@ -91,11 +113,14 @@ The FFT is also too large for the chip. It works on all points at once, which ta
 
 The sound side produces walk, speed, jump and jump height. The picture side needs only these four signals, so each side can be tested without the other.
 
-| Loudness | Command |
-|---|---|
-| below 30 | Stand |
-| 30, 45, 60 | Walk 2, 3 or 4 pixels per frame |
-| 70, 80, 90 | Jump 190, 253 or 325 pixels high, less if the character reaches the top of the screen |
+| Command | Loudness mode | Pitch mode (`SW[17]` up) |
+|---|---|---|
+| Stand | Loudness below 30 | Loudness below 30 |
+| Walk 2, 3 or 4 pixels per frame | Loudness 30, 45, 60 | Loudness 30, 45, 60 |
+| Jump | Loudness 70, 80, 90 | Pitch of 312 Hz or more, with loudness 30 or more |
+| Height of the jump | 190, 253 or 325 pixels | 190 to 325 pixels in 7 steps, highest from 687 Hz |
+
+A jump is lower if the character reaches the top of the screen.
 
 The loudness scale is logarithmic. Each doubling of the sample value adds 10, up to 100.
 
@@ -106,6 +131,7 @@ The loudness scale is logarithmic. Each doubling of the sample value adds 10, up
 | Module | What it does |
 |---|---|
 | `average2048` | Gives each sample a value from 0 to 100 by its highest 1 bit, then averages 2,048 of them with an adder and a shift |
+| `pitch` | Filters the sound and reduces it to 4 kHz, runs the FFT in one memory with one multiplier, then finds the pitch in the spectrum |
 | `main_game` | Holds the 10-block buffer, checks every pixel against it, finds the block under the player |
 | `sprite_position` | Walking, jumping with constant gravity, landing, and stopping at the side of a block |
 | `moving_sprite`, `sprite` | Reads the 19×27 character from ROM and draws it four times larger |
@@ -115,13 +141,16 @@ The loudness scale is logarithmic. Each doubling of the sample value adds 10, up
 
 | What | How | Result | Command |
 |---|---|---|---|
-| Game rules | Position compared in every frame with a second implementation in C++, 2,000 games with random loudness and one complete game | 993,896 random frames, no difference | `make game` |
-| Sound to commands | Constant samples on both sides of every threshold, through the codec model | 17 of 17 cases correct | `make sound` |
-| Whole board, first 4 seconds | Codec model at the input, picture check at the output | All checks pass | `make board` |
-| Whole board, complete game | The same until the goal | Goal reached after 21.6 s: 1,305 frames and 359 loudness values correct, no wrong pixel in 130 pictures | `make play` |
-| FFT (not in the game) | Five tones compared with an exact transform | Largest error 0.6% of the peak | `make fft` |
+| Game rules | Position compared in every frame with a second implementation in C++, 2,000 random games and one complete game in each mode | 929,020 random frames with the sounds of both modes, no difference | `make game` |
+| Sound to commands | Sounds on both sides of every threshold of both modes, through the codec model | 39 of 39 cases correct, loudness and pitch change together | `make sound` |
+| Pitch detector | 620 tones from 100 to 1,000 Hz, 660 synthetic vowels from 100 to 700 Hz, 312 tones with hum of the power line | All within one step of 15.6 Hz | `make pitch` |
+| Wrong pitches | 1,827 tones from 2 to 16 kHz, 3,000 windows of white noise | No jump at a wrong height from a tone, a pitch in 3 windows of noise | `make pitch` |
+| FFT of the pitch mode | Compared with an exact transform, also at full scale | Largest error 3.3, on a scale of 65,536 | `make pitch` |
+| Whole board, first 4 seconds of each mode | Codec model at the input, picture check at the output | All checks pass | `make board`, `make board MODE=pitch` |
+| Whole board, complete game in each mode | The same until the goal | Goal reached after 21.6 s in both modes: position correct in all 1,305 frames, no wrong pixel in 130 pictures | `make play`, `make play MODE=pitch` |
+| FFT of 2022 (not in the game) | Five tones compared with an exact transform | Largest error 0.6% of the peak | `make fft` |
 
-The board test checks the 11 codec settings, the VGA timing, each loudness value (within 1), the commands and the position in every frame, and all 480,000 pixels of every tenth picture. CI runs every test except the complete game.
+The board test checks the 11 codec settings, the VGA timing, each loudness value (within 1), each pitch (within one step), the commands and the position in every frame, and all 480,000 pixels of every tenth picture. CI runs every test except the complete games.
 
 **Errors found in the 2022 files.**
 
@@ -133,20 +162,22 @@ The board test checks the 11 codec settings, the VGA timing, each loudness value
 | The lowest sample value, -32768, counted as silence | A shout that overdrives the microphone could measure too quiet for a jump |
 | Wrong constants in the FFT | The wrong frequency, see above |
 
-**Not covered.** The repaired version has not been compiled with Quartus or run on a board, and the report of 2022 gives no maximum clock frequency. The commands pass from the 12 MHz clock to the 40 MHz pixel clock without synchronizers, which this simulation cannot test. The microphone signal is a tone, not a recorded voice. The random games end before the goal, so only the automatic player tests the end of the map.
+**Not covered.** The repaired version has not been compiled with Quartus or run on a board, and the report of 2022 gives no maximum clock frequency. The commands pass from the 12 MHz clock to the 40 MHz pixel clock without synchronizers, as in 2022, which this simulation cannot test. The complete games use tones, and the vowels are synthetic. No recorded voice has been tested, so the thresholds may need adjusting to a real player. The red lights of the board show the measured pitch for this. A sound that is cut off at full scale can contain lower tones that count as a pitch. The random games end before the goal, so only the automatic player tests the end of the map.
 
 ## Results
 
-| Resource (Quartus II 15.0, January 2022) | Used | Of the chip |
+| Resource (Quartus II 15.0, January 2022, loudness mode only) | Used | Of the chip |
 |---|---|---|
 | Logic elements | 2,565 of 114,480 | 2% |
 | Registers | 780 | under 1% |
 | Memory | 24,624 of 3,981,312 bits | 0.6% |
 | 9-bit multipliers | 0 of 532 | 0% |
 
+The new pitch detector adds one 18-bit multiplier and 18,176 bits of memory, counted with Yosys 0.72. With them the design would use 42,800 bits, 1.1% of the chip.
+
 - **The memory holds only the character.** The 24,624 bits are exactly two copies of its three 19×27 pictures with 8-bit colors, one for the menu and one for the game. The rest of the screen is computed from the positions of the blocks.
-- **One control value is enough to play.** The automatic player finishes the map in 21.6 seconds, although it controls only the loudness and only every 64 ms, about once in four frames. It sees the exact state of the game, which a person does not.
-- **Loudness fits the chip and pitch does not.** Loudness needs no multiplier, while this FFT needs 9,216 at once.
+- **One change every 64 ms is enough to play.** The automatic player finishes the map in 21.6 seconds in either mode, although it can change the sound only about once in four frames. It sees the exact state of the game, which a person does not.
+- **Time replaces hardware.** The new pitch detector works for 1.4% of the 64 ms, with the 12 MHz clock that the sound input already uses. The slow rate of the sound is what makes one multiplier enough.
 
 ## Run it
 
@@ -154,18 +185,19 @@ The tests need [Verilator](https://verilator.org) 5.020 or later and a C++17 com
 
 ```bash
 make game    # the rules, a few seconds
-make sound   # loudness and commands, under a minute
-make board   # 4 seconds of the whole board, about 2 minutes
+make sound   # loudness, pitch and commands, about a minute
+make pitch   # the pitch detector, a few seconds
+make board   # 4 seconds of the whole board, about 2 minutes, MODE=pitch for the pitch mode
 make fft     # about 1 minute, most of it compiling
-make play    # the complete game, about 5 minutes, writes build/play
-python3 sim/make_gif.py build/play docs/play.gif    # needs Pillow
+make play MODE=pitch    # the complete game, about 5 minutes, writes build/play-pitch
+python3 sim/make_gif.py build/play-pitch docs/play-pitch.gif    # needs Pillow
 ```
 
-For the board, create a Quartus project for the EP4CE115F29C7 with the top level `DE2_115`. Import the pins from `quartus/DE2_115.qsf`, add `quartus/DE2_115.sdc`, `rtl/*.sv` and `rtl/Altpll.v`, and add `data/` to the search path. `KEY[3]` is reset and `KEY[0]` starts the game.
+For the board, create a Quartus project for the EP4CE115F29C7 with the top level `DE2_115`. Import the pins from `quartus/DE2_115.qsf`, add `quartus/DE2_115.sdc`, `rtl/*.sv` and `rtl/Altpll.v`, and add `data/` to the search path. `KEY[3]` is reset, `KEY[0]` starts the game and `SW[17]` selects the pitch mode.
 
 ```
-rtl/        the design, rtl/fft/ is the pitch detection that was not used
-data/       map and character
+rtl/        the design, rtl/fft/ is the pitch detection of 2022 that was not used
+data/       map, character and FFT constants
 sim/        models, tests and automatic player
 quartus/    pin assignment and clock constraints
 docs/       report of 2022, design notes, pictures
@@ -173,6 +205,6 @@ docs/       report of 2022, design notes, pictures
 
 ## Credits
 
-Final project of a digital circuit lab course, January 2022. The sprite and ROM modules and the display timing are based on [Project F](https://projectf.io) by Will Green, MIT license ([text](LICENSES/ProjectF-MIT.txt)).
+Final project of a digital circuit lab course, January 2022. The sprite and ROM modules and the display timing are based on [Project F](https://projectf.io) by Will Green, MIT license ([text](LICENSES/ProjectF-MIT.txt)). The FFT of 2022 in `rtl/fft/` is based on the [Verilog FFT tutorial](https://www.runoob.com/w3cnote/verilog-fft.html) of runoob.com. The FFT of the pitch mode in `rtl/pitch.sv` was written new in 2026.
 
 ![The game on the board in 2022](docs/board-2022.png)

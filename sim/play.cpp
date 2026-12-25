@@ -1,7 +1,7 @@
 // Plays the game on the whole design: sound goes in at the microphone, the
 // picture comes out at the VGA pins.
 //
-// usage: play [seconds of play, default: until the goal] [output folder]
+// usage: play loudness|pitch [seconds of play, default: until the goal] [output folder]
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -28,13 +28,19 @@ static void write_wav(const std::string& name, const std::vector<int16_t>& data)
 }
 
 int main(int argc, char** argv) {
-    double limit = argc > 1 ? atof(argv[1]) : 1e9;
-    std::string folder = argc > 2 ? argv[2] : "";
+    const bool pitch_mode = argc > 1 && argv[1] == std::string("pitch");
+    if (argc < 2 || (!pitch_mode && argv[1] != std::string("loudness"))) {
+        fprintf(stderr, "usage: play loudness|pitch [seconds] [output folder]\n");
+        return 2;
+    }
+    double limit = argc > 2 ? atof(argv[2]) : 1e9;
+    std::string folder = argc > 3 ? argv[3] : "";
     Board board;
     auto& top = board.top;
+    top.pitch_mode = pitch_mode;
     auto blocks = read_stage("stage.mem");
     Screen screen;
-    Player player{loudness_levels(), WINDOW_FRAMES};
+    Player player{pitch_mode ? pitch_sounds() : loudness_levels(), WINDOW_FRAMES};
 
     // 1. The codec gets its settings over I2C
     board.reset();
@@ -63,13 +69,13 @@ int main(int argc, char** argv) {
     // 3. Play
     GameModel game;
     game.blocks = &blocks;
-    int now = 0, next = 0, frames = 0, checked = 0, wrong_pixels = 0, different = 0, volumes = 0, wrong_volumes = 0, wrong_commands = 0;
-    bool playing = false, compare = false, volume_was_ready = false;
+    int now = 0, next = 0, frames = 0, checked = 0, wrong_pixels = 0, different = 0, volumes = 0, wrong_volumes = 0, wrong_commands = 0, wrong_pitches = 0;
+    bool playing = false, compare = false, volume_was_ready = false, result_was_ready = false;
     uint64_t last_frame = 0;
     double start = 0;
     FILE* video = folder.empty() ? nullptr : fopen((folder + "/play.rgb").c_str(), "wb");
     FILE* trace = folder.empty() ? nullptr : fopen((folder + "/play.csv").c_str(), "w");
-    if (trace) fprintf(trace, "frame,volume,run_speed,jump,x,y\n");
+    if (trace) fprintf(trace, "frame,volume,pitch,run_speed,jump,x,y\n");
     std::vector<uint8_t> small;
     size_t recording_start = 0;
 
@@ -92,8 +98,8 @@ int main(int argc, char** argv) {
                 if (w && !wrong_pixels) printf("      frame %d: %d wrong pixels\n", frames, w);
                 wrong_pixels += w; checked++;
             }
-            if (trace) fprintf(trace, "%d,%d,%d,%d,%d,%d\n", frames, top.volume, top.run ? top.run_speed : 0, top.jump, game.x, game.y);
-            const Loudness c = commands_of(top.volume);
+            if (trace) fprintf(trace, "%d,%d,%g,%d,%d,%d,%d\n", frames, top.volume, top.pitch * 15.625, top.run ? top.run_speed : 0, top.jump, game.x, game.y);
+            const Loudness c = pitch_mode ? commands_of_pitch(top.volume, top.pitch) : commands_of(top.volume);
             wrong_commands += top.run != c.run || top.run_speed != c.speed || top.jump != c.jump || top.jump_height != c.height;
             game.frame(c.run, c.speed, c.jump, c.height);
             compare = true;
@@ -109,19 +115,30 @@ int main(int argc, char** argv) {
     while (!game.fail && !game.clear && board.seconds() < 5 + limit && (!playing || board.seconds() - start < limit)) {
         board.tick();
         if (volume_was_ready && !top.volume_ready) {   // every 64 ms
-            if (volumes++ > 1) wrong_volumes += std::abs(top.volume - player.choices[now = next].volume) > 1;
-            else now = next;
+            now = next;
             if (playing) next = player.choose(game, player.choices[now], double(board.pixel_clocks - last_frame) / (1056 * 628));
             board.amplitude = player.choices[next].amplitude;
+            board.tone = player.choices[next].tone;
         }
         volume_was_ready = top.volume_ready;
+        // In the pitch mode the commands change 1 ms later, with the pitch
+        bool ready = pitch_mode ? top.pitch_ready : top.volume_ready;
+        if (result_was_ready && !ready && volumes++ > 1) {
+            wrong_volumes += std::abs(top.volume - player.choices[now].volume) > 1;
+            wrong_pitches += std::abs(top.pitch - player.choices[now].pitch) > 1;
+        }
+        result_was_ready = ready;
     }
     double time = board.seconds() - start;
     char text[200];
     snprintf(text, sizeof text, "%d of %d measurements", volumes - 2 - wrong_volumes, volumes - 2);
     report("volume from the microphone signal", !wrong_volumes && volumes > 3, text);
+    if (pitch_mode) {
+        snprintf(text, sizeof text, "%d of %d measurements", volumes - 2 - wrong_pitches, volumes - 2);
+        report("pitch from the microphone signal", !wrong_pitches && volumes > 3, text);
+    }
     snprintf(text, sizeof text, "%d of %d frames", frames - different, frames);
-    report("commands for the loudness", playing && !wrong_commands);
+    report("commands for the sound", playing && !wrong_commands);
     report("position of the character", playing && !different, text);
     snprintf(text, sizeof text, "%d wrong pixels in %d pictures", wrong_pixels, checked);
     report("picture on the screen", checked && !wrong_pixels, text);

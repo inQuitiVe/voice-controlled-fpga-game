@@ -6,7 +6,7 @@ HEADERS   := $(wildcard sim/*.h)
 FLAGS     := --cc --exe --build -j 2 -O3 --x-assign fast --x-initial fast --noassert \
              -CFLAGS "-O3 -std=c++17" -Wall sim/lint.vlt
 
-.PHONY: all test game sound board play fft clean
+.PHONY: all test game sound pitch board play fft clean
 all: test
 
 # The game rules, thousands of games without the screen
@@ -18,23 +18,33 @@ build/game/Vtb_game: sim/tb_game.sv sim/test_game.cpp $(GAME_RTL) $(HEADERS) sim
 	$(VERILATOR) $(FLAGS) --Mdir $(@D) --top-module tb_game $(abspath $(filter-out %.vlt %.h,$^))
 
 # From the microphone to the commands, without the screen
-SOUND := sim/tb_sound.sv sim/codec_model.sv $(addprefix rtl/,TopControl.sv I2cInitializer.sv AudRecorder.sv average2048.sv)
+SOUND := sim/tb_sound.sv sim/codec_model.sv $(addprefix rtl/,TopControl.sv I2cInitializer.sv AudRecorder.sv average2048.sv pitch.sv)
 sound: build/sound/Vtb_sound
-	$<
+	cd data && ../$<
 
 build/sound/Vtb_sound: $(SOUND) sim/test_sound.cpp $(HEADERS) sim/lint.vlt
 	@mkdir -p $(@D)
 	$(VERILATOR) $(FLAGS) --Mdir $(@D) --top-module tb_sound $(abspath $(filter-out %.vlt %.h,$^))
 
+# The pitch detector
+pitch: build/pitch/Vtb_pitch
+	cd data && ../$<
+
+build/pitch/Vtb_pitch: sim/tb_pitch.sv rtl/pitch.sv sim/test_pitch.cpp sim/lint.vlt
+	@mkdir -p $(@D)
+	$(VERILATOR) $(FLAGS) --Mdir $(@D) --top-module tb_pitch $(abspath $(filter-out %.vlt %.h,$^))
+
 # The whole design, from the microphone to the VGA pins
 SECONDS ?= 4
+MODE    ?= loudness
 board: build/board/Vtb_board
-	cd data && ../$< $(SECONDS)
+	cd data && ../$< $(MODE) $(SECONDS)
 
-# The same until the goal, with video, sound and a trace in build/play
+# The same until the goal, with video, sound and a trace in build/play-loudness or
+# build/play-pitch
 play: build/board/Vtb_board
-	@mkdir -p build/play
-	cd data && ../$< 1e9 ../build/play
+	@mkdir -p build/play-$(MODE)
+	cd data && ../$< $(MODE) 1e9 ../build/play-$(MODE)
 
 build/board/Vtb_board: $(BOARD) sim/play.cpp $(HEADERS) sim/lint.vlt
 	@mkdir -p $(@D)
@@ -49,7 +59,8 @@ build/fft/Vtb_fft: sim/tb_fft.sv rtl/fft/fft.sv rtl/fft/butterfly.v sim/test_fft
 	$(VERILATOR) --cc --exe --build -j 2 -O1 --output-split 20000 -CFLAGS "-O0" -Wno-lint -Wno-style -Wno-fatal \
 		--Mdir $(@D) --top-module tb_fft $(abspath $^)
 
-test: game sound board fft
+test: game sound pitch board fft
+	$(MAKE) board MODE=pitch
 
 clean:
 	rm -r build

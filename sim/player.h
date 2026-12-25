@@ -1,4 +1,4 @@
-// A player who sees the game but can only change how loud the sound is.
+// A player who sees the game but can only change the sound.
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -47,7 +47,8 @@ struct GameModel {
     }
 };
 
-struct Loudness { int volume; double amplitude; bool run; int speed; bool jump; int height; };
+// A sound that the player can make, and the commands that it gives
+struct Loudness { int volume; double amplitude; bool run; int speed; bool jump; int height; double tone = 400; int pitch = 0; };
 
 // Beam search over the next windows of 64 ms, the time the design averages over
 struct Player {
