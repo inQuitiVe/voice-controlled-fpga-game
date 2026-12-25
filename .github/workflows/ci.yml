@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [game, sound, board, fft]
+        target: [game, sound, pitch, board, board MODE=pitch, fft]
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y verilator

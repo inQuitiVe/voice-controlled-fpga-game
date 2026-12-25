@@ -178,11 +178,13 @@ logic [2:0] keys;
 assign keys = {key2down, key1down, key0down};
 logic [4:0] o_state;
 logic [7:0] o_avg_vol;
+logic [6:0] o_pitch;
 logic run , i2c_finish , jump;
 logic [15:0] jump_height;
 logic [15:0] run_speed;
 TopControl u_TopControl(
     .i_rst_n       ( KEY[3]      ),
+    .i_pitch_mode  ( SW[17]      ), // down: loudness only, up: loudness and pitch
     .i_clk         ( CLK_12M     ),
     .i_clk_100k    ( CLK_100K    ),
     .o_I2C_SCLK    ( I2C_SCLK    ),
@@ -193,6 +195,7 @@ TopControl u_TopControl(
     .i_AUD_DACLRCK ( AUD_DACLRCK ),
     .o_state       ( o_state     ),
     .o_avg_vol     ( o_avg_vol   ),
+    .o_pitch       ( o_pitch     ),
     .o_jump        ( jump        ),
     .o_jump_height ( jump_height ),
     .o_run         ( run         ),
@@ -218,6 +221,9 @@ TopStage u_TopStage(
     .vga_g         ( VGA_G       ),
     .vga_b         ( VGA_B       )
 );
+
+// Red lights: pitch in steps of 15.625 Hz, to adjust the pitch mode to a voice
+assign LEDR = {11'b0, o_pitch};
 
 // HEX3-HEX0: volume, HEX5-HEX4: state of the audio control, HEX7-HEX6: map block
 SevenHexDecoder seven_dec0(

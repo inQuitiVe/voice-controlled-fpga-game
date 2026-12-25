@@ -5,6 +5,7 @@ module tb_board (
     input               clk_100k /*verilator public_flat_rd*/,
     input               clk_pix /*verilator public_flat_rd*/,
     input  [3:0]        key,
+    input               pitch_mode,
     input signed [15:0] mic,
     output              next_sample,
     output              hsync, vsync, blank_n,
@@ -16,6 +17,8 @@ module tb_board (
     output [8:0]        i2c_regs [0:15],
     output [7:0]        volume,
     output              volume_ready,
+    output [6:0]        pitch,
+    output              pitch_ready,
     output              run, jump,
     output [15:0]       run_speed, jump_height,
     output              in_menu, fail, clear, frame,
@@ -33,7 +36,7 @@ module tb_board (
 
     /* verilator lint_off PINMISSING */
     DE2_115 dut (
-        .CLOCK_50(1'b0), .KEY(key), .SW(18'b0),
+        .CLOCK_50(1'b0), .KEY(key), .SW({pitch_mode, 17'b0}),
         .I2C_SCLK(scl), .I2C_SDAT(sda),
         .AUD_BCLK(bclk), .AUD_ADCLRCK(lrck), .AUD_DACLRCK(dac_lrck), .AUD_ADCDAT(dat),
         .VGA_HS(hsync), .VGA_VS(vsync), .VGA_BLANK_N(blank_n),
@@ -42,7 +45,9 @@ module tb_board (
     /* verilator lint_on PINMISSING */
 
     assign volume    = dut.o_avg_vol;
-    assign volume_ready = dut.u_TopControl.av_valid;
+    assign volume_ready = dut.u_TopControl.av_new;
+    assign pitch     = dut.o_pitch;
+    assign pitch_ready = dut.u_TopControl.pitch_new;
     assign run       = dut.run;
     assign run_speed = dut.run_speed;
     assign jump      = dut.jump;

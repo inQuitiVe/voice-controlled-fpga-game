@@ -18,7 +18,7 @@ struct Board {
     uint64_t pixel_clocks = 0;
     double amplitude = 0;         // of the sound at the microphone, clipped above 32767
     double tone = 400;            // Hz
-    uint64_t samples = 0;
+    double phase = 0;
     std::vector<int16_t> recording;
     std::vector<uint8_t> picture; // the pixels since the last frame signal
     std::function<void()> on_pixel_clock = [] {};
@@ -37,7 +37,8 @@ struct Board {
         if (step % 1200 == 0) top.clk_100k = step / 1200 % 2;
         top.eval();
         if (top.next_sample && !taken) {
-            top.mic = clipped(amplitude * std::sin(2 * M_PI * tone * samples++ / 32000));
+            top.mic = clipped(amplitude * std::sin(phase));
+            phase = std::fmod(phase + 2 * M_PI * tone / 32000, 2 * M_PI);
             recording.push_back(top.mic);
         }
         taken = top.next_sample;

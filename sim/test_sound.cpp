@@ -1,5 +1,6 @@
-// Loudness and commands for constant sample values, on both sides of every
-// threshold. The expected values are written out here, not computed.
+// Loudness mode: constant sample values on both sides of every threshold.
+// Pitch mode: tones on both sides of every threshold. The expected values are written out here, not computed.
+#include <cmath>
 #include <cstdio>
 #include "Vtb_sound.h"
 #include "verilated.h"
@@ -20,6 +21,7 @@ int main() {
         {32767, -32768, 5, 100, 1, 4, 1, 26},
     };
     long half_cycles = 0, samples = 0;
+    double tone = 0, amplitude = 0;
     const Case* now = &cases[0];
     bool taken = false;
     auto tick = [&] {
@@ -27,7 +29,11 @@ int main() {
         top.clk_12m = half_cycles & 1;
         if (half_cycles % 120 == 0) top.clk_100k = half_cycles / 120 & 1;
         top.eval();
-        if (top.next_sample && !taken) top.mic = samples++ % 10 < now->high ? now->a : now->b;
+        if (top.next_sample && !taken) {
+            top.mic = top.pitch_mode ? std::lround(amplitude * std::sin(2 * M_PI * tone * samples / 32000))
+                                     : samples % 10 < now->high ? now->a : now->b;
+            samples++;
+        }
         taken = top.next_sample;
     };
     top.rst_n = 1; for (int i = 0; i < 500; i++) tick();
@@ -54,5 +60,42 @@ int main() {
         printf("\n");
         failed += !ok;
     }
-    return failed > 0;
+
+    struct Tone { double tone, amplitude; int run, speed, jump, height; };
+    const Tone tones[] = {
+        {296.875, 1200, 1, 3, 0, 20},  {312.5, 1200, 1, 3, 1, 20},   {359.375, 1200, 1, 3, 1, 20},
+        {375, 1200, 1, 3, 1, 21},      {437.5, 1200, 1, 3, 1, 22},   {500, 1200, 1, 3, 1, 23},
+        {562.5, 1200, 1, 3, 1, 24},    {625, 1200, 1, 3, 1, 25},     {671.875, 1200, 1, 3, 1, 25},
+        {687.5, 1200, 1, 3, 1, 26},    {1500, 1200, 1, 3, 1, 26},
+        {421.875, 1200, 1, 3, 1, 21},  {484.375, 1200, 1, 3, 1, 22}, {546.875, 1200, 1, 3, 1, 23},
+        {609.375, 1200, 1, 3, 1, 24},
+        {500, 290, 0, 2, 0, 23},       {500, 400, 1, 2, 1, 23},      // around loudness 30
+        {500, 950, 1, 2, 1, 23},       {500, 1100, 1, 3, 1, 23},     // around 45
+        {500, 2600, 1, 3, 1, 23},      {500, 3000, 1, 4, 1, 23},     // around 60
+        {156.25, 30000, 1, 4, 0, 20},  // loud and low: fast, no jump
+    };
+    top.pitch_mode = 1;
+    int old_volume = top.volume, since = 1000, early = 0;   // both results must change together
+    for (const Tone& c : tones) {
+        tone = c.tone; amplitude = c.amplitude;
+        bool before = top.pitch_ready;
+        for (int windows = 0; windows < 2;) {
+            tick();
+            windows += before && !top.pitch_ready;
+            since = top.pitch_ready ? 0 : since + 1;
+            if (top.volume != old_volume) { early += since > 4; old_volume = top.volume; }
+            before = top.pitch_ready;
+        }
+        for (int i = 0; i < 10; i++) tick();
+        bool ok = std::abs(top.pitch * 15.625 - c.tone) < 1 && top.run == c.run && top.run_speed == c.speed &&
+                  top.jump == c.jump && top.jump_height == c.height;
+        printf("%s  tone %6.1f Hz, amplitude %5.0f: pitch %6.1f Hz, loudness %2d, %s", ok ? "pass" : "FAIL", c.tone,
+               c.amplitude, top.pitch * 15.625, top.volume, top.run ? "walk" : "stand");
+        if (top.run) printf(" %d", top.run_speed);
+        if (top.jump) printf(", jump %d", top.jump_height);
+        printf("\n");
+        failed += !ok;
+    }
+    printf("%s  loudness and pitch change together\n", early ? "FAIL" : "pass");
+    return failed + early > 0;
 }

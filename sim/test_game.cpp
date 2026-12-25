@@ -77,7 +77,8 @@ int main(int argc, char** argv) {
         for (; i < 400 && !top->fail; i++) ok &= frame(g, walk, rng);
         report("walking into a gap loses", ok && top->fail, ", at x = %d", top->map_x);
     }
-    {   // the player can finish
+    for (bool pitch_mode : {false, true}) {   // the player can finish in both modes
+        const Player player{pitch_mode ? pitch_sounds() : loudness_levels(), WINDOW_FRAMES};
         GameModel g = reset(blocks);
         bool ok = true; int now = 0, frames = 0; double phase = 0;
         while (!g.fail && !g.clear && ok && frames < 6000) {
@@ -85,14 +86,17 @@ int main(int argc, char** argv) {
             for (phase += player.frames_per_window; phase >= 1 && ok && !g.fail && !g.clear; phase -= 1, frames++) ok &= frame(g, player.choices[now], rng);
             now = next;
         }
-        report("the player reaches the goal", ok && top->clear, ", %d frames, x = %d", frames, top->map_x);
+        report(pitch_mode ? "the player reaches the goal in the pitch mode" : "the player reaches the goal", ok && top->clear, ", %d frames, x = %d", frames, top->map_x);
     }
+    // Random sounds of both modes, so with every jump height
+    std::vector<Loudness> sounds = player.choices;
+    for (const Loudness& l : pitch_sounds()) sounds.push_back(l);
     int games = argc > 1 ? atoi(argv[1]) : 2000, wrong = 0; long frames = 0;
     for (int n = 0; n < games; n++) {   // random sound levels
         GameModel g = reset(blocks);
         bool ok = true;
         for (int w = 0; w < 400 && ok && !g.fail && !g.clear; w++) {
-            const Loudness& l = player.choices[rng() % player.choices.size()];
+            const Loudness& l = sounds[rng() % sounds.size()];
             for (int i = 0; i < 4 && ok && !g.fail && !g.clear; i++, frames++) ok &= frame(g, l, rng);
         }
         if (!ok && !wrong++) printf("      first difference: game %d, x %d/%d, y %d/%d\n", n, top->map_x, g.x, (int16_t)top->sprite_y, g.y);
