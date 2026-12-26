@@ -15,7 +15,7 @@
 | Find the pitch of a voice | An FFT that computes all 512 points at once: 9,216 multipliers, the chip has 266 | **1 multiplier**, shared by all steps of a 256-point FFT |
 | Draw the screen | A frame buffer: 3.8 Mbit even with 8-bit colors, 96% of the memory of the chip | **24,624 bits**, only the character. The rest of each picture is computed while the screen draws it |
 
-**What it does.** The game has two control modes, selected with a switch on the board. The 2022 version, played by loudness, ran on the DE2-115. The pitch mode was added in 2026, with a detector that needs one multiplier:
+**What it does.** The game has two control modes, selected with a switch on the board. The pitch mode uses a detector that needs only one multiplier:
 
 | | [Pitch mode](#pitch-mode) (FFT) | [Loudness mode](#loudness-mode) |
 |---|---|---|
@@ -102,21 +102,21 @@ Loudness goes from 0 to 100, and each doubling of the sample value adds 10. A ju
 
 ## How it was built
 
-The game was the final project of a digital circuit lab course and ran on the board in January 2022. The pitch mode and a full verification environment were added in December 2026.
+The game was the final project of a digital circuit lab course and ran on the board.
 
 | Stage | Work | Where |
 |---|---|---|
-| Design (2022) | Sound input, loudness, menu, game, sprite drawing | `rtl/` |
-| Board build (2022) | Quartus build and test on the DE2-115 | [docs/report-2022.pdf](docs/report-2022.pdf) |
-| Integration (2026) | Top level, map, and control for both modes | `rtl/TopStage.sv`, `rtl/TopControl.sv`, `data/stage.mem` |
-| Pitch mode (2026) | FFT with one multiplier, pitch of a voice, mode switch | `rtl/pitch.sv`, `rtl/TopControl.sv` |
-| Verification (2026) | Codec model, second implementation of the rules, automatic player, CI | `sim/` |
+| Design | Sound input, loudness, menu, game, sprite drawing | `rtl/` |
+| Board build | Quartus build and test of the loudness mode on the DE2-115 | [docs/report-2022.pdf](docs/report-2022.pdf) |
+| Integration | Top level, map, and control for both modes | `rtl/TopStage.sv`, `rtl/TopControl.sv`, `data/stage.mem` |
+| Pitch mode | FFT with one multiplier, pitch of a voice, mode switch | `rtl/pitch.sv`, `rtl/TopControl.sv` |
+| Verification | Codec model, second implementation of the rules, automatic player, CI | `sim/` |
 
 ## Design exploration
 
 **Know the speed of the signal before choosing the hardware.** Sound needs a new spectrum every 64 ms, or 768,000 clocks, and a parallel FFT delivers one in 27. Using that time replaces 9,216 multipliers with one, on a chip that has 266.
 
-| | FFT of 2022 | FFT of the pitch mode |
+| | Parallel FFT | FFT of the pitch mode |
 |---|---|---|
 | Points | 512 | 256 |
 | Multipliers | 9,216 | 1 |
@@ -159,14 +159,14 @@ The board test checks the 11 codec settings, the VGA timing, each loudness value
 
 ## Results
 
-| Resource (Quartus II 15.0, January 2022, before the pitch mode) | Used | Of the chip |
+| Resource (Quartus II 15.0, loudness mode) | Used | Of the chip |
 |---|---|---|
 | Logic elements | 2,565 of 114,480 | 2% |
 | Registers | 780 | under 1% |
 | Memory | 24,624 of 3,981,312 bits | 0.6% |
 | 9-bit multipliers | 0 of 532 | 0% |
 
-The new pitch detector adds one 18-bit multiplier and 18,176 bits of memory, counted with Yosys 0.72. With them the design would use 42,800 bits, 1.1% of the chip.
+The pitch detector adds one 18-bit multiplier and 18,176 bits of memory, counted with Yosys 0.72. Together that is 42,800 bits, 1.1% of the chip.
 
 - **The memory holds only the character.** The 24,624 bits are exactly two copies of its three 19×27 pictures with 8-bit colors, one for the menu and one for the game. The rest of the screen is computed from the positions of the blocks.
 - **One change every 64 ms is enough to play.** The automatic player finishes the map in 21.6 seconds in either mode, although it can change the sound only about once in four frames.
@@ -188,15 +188,15 @@ python3 sim/make_gif.py build/play-pitch docs/play-pitch.gif    # needs Pillow
 For the board, create a Quartus project for the EP4CE115F29C7 with the top level `DE2_115`. Import the pins from `quartus/DE2_115.qsf`, add `quartus/DE2_115.sdc`, `rtl/*.sv` and `rtl/Altpll.v`, and add `data/` to the search path. `KEY[3]` is reset, `KEY[0]` starts the game and `SW[17]` selects the pitch mode.
 
 ```
-rtl/        the design, rtl/fft/ is the pitch detection of 2022 that was not used
+rtl/        the design, rtl/fft/ is the parallel FFT of the comparison
 data/       map, character and FFT constants
 sim/        models, tests and automatic player
 quartus/    pin assignment and clock constraints
-docs/       report of 2022, design notes, pictures
+docs/       report, design notes, pictures
 ```
 
 ## Credits
 
-Final project of a digital circuit lab course, January 2022. The sprite and ROM modules and the display timing are based on [Project F](https://projectf.io) by Will Green, MIT license ([text](LICENSES/ProjectF-MIT.txt)). The FFT of 2022 in `rtl/fft/` is based on the [Verilog FFT tutorial](https://www.runoob.com/w3cnote/verilog-fft.html) of runoob.com. The FFT of the pitch mode in `rtl/pitch.sv` was written new in 2026.
+Final project of a digital circuit lab course, January 2022. The sprite and ROM modules and the display timing are based on [Project F](https://projectf.io) by Will Green, MIT license ([text](LICENSES/ProjectF-MIT.txt)). The parallel FFT in `rtl/fft/` is based on the [Verilog FFT tutorial](https://www.runoob.com/w3cnote/verilog-fft.html) of runoob.com. The FFT of the pitch mode in `rtl/pitch.sv` is separate from it.
 
-![The game on the board in 2022](docs/board-2022.png)
+![The game on the board](docs/board-2022.png)
