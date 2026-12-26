@@ -4,9 +4,9 @@
 
 **Get louder to run, sing higher to jump.** A side-scrolling game that runs entirely in hardware on an FPGA, written in SystemVerilog, without a processor.
 
-![A complete run in the pitch mode](docs/play-pitch.gif)
+![The game in both control modes, with the loudness and the pitch of the voice](docs/play.webp)
 
-*A complete run in the pitch mode, recorded from the VGA pins in simulation. The bars show the loudness and pitch that the design measures, and the white line is the pitch where jumps start. The player is a program that can only choose the sound.*
+*Simulated from the microphone to the VGA pins. In the loudness mode, talking walks and a shout jumps. In the pitch mode, a louder voice walks faster and a higher one jumps. The strip at the bottom is the voice, chosen by a program.*
 
 **Why it is hard.** The game must analyze the voice and draw 60 pictures per second at the same time. In the obvious design, the first needs 35 times the multipliers of the chip and the second needs almost all of its memory.
 
@@ -15,7 +15,7 @@
 | Find the pitch of a voice | An FFT that computes all 512 points at once: 9,216 multipliers, the chip has 266 | **1 multiplier**, shared by all steps of a 256-point FFT |
 | Draw the screen | A frame buffer: 3.8 Mbit even with 8-bit colors, 96% of the memory of the chip | **24,624 bits**, only the character. The rest of each picture is computed while the screen draws it |
 
-**What we built.** A game with two control modes, selected with a switch on the board. The 2022 version, played by loudness, ran on the DE2-115. In 2026 we added the pitch mode, with a detector that needs one multiplier:
+**What it does.** The game has two control modes, selected with a switch on the board. The 2022 version, played by loudness, ran on the DE2-115. The pitch mode was added in 2026, with a detector that needs one multiplier:
 
 | | [Pitch mode](#pitch-mode) (FFT) | [Loudness mode](#loudness-mode) |
 |---|---|---|
@@ -73,6 +73,10 @@ Loudness goes from 0 to 100, and each doubling of the sample value adds 10. A ju
 
 ### Pitch mode
 
+![A complete run in the pitch mode](docs/play-pitch.gif)
+
+*A complete run in the pitch mode, recorded from the VGA pins in simulation. The bars show the loudness and pitch that the design measures, and the white line is the pitch where jumps start. The player is a program that can only choose the sound.*
+
 **How to play.** Loudness sets the horizontal speed and pitch sets the vertical speed at the start of a jump. Above a loudness of 30 the two are independent, so the character can walk slowly and still jump high. Jumps start at 312 Hz, above the usual pitch of speech.
 
 **How it works.**
@@ -96,9 +100,9 @@ Loudness goes from 0 to 100, and each doubling of the sample value adds 10. A ju
 
 **What the tests show.** 17 sounds around the thresholds give the right command. In the complete game, all 359 loudness values are within 1 of the expected value.
 
-## What we did
+## How it was built
 
-The game was the final project of a digital circuit lab course and ran on the board in January 2022. In December 2026 we added the pitch mode and a full verification environment.
+The game was the final project of a digital circuit lab course and ran on the board in January 2022. The pitch mode and a full verification environment were added in December 2026.
 
 | Stage | Work | Where |
 |---|---|---|
